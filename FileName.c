@@ -1,0 +1,317 @@
+#define _CRT_SECURE_NO_DEPRECATE
+#include <locale.h>
+#include <stdio.h>
+#include <math.h>
+#include <stdlib.h>
+#define EPS 1e-9
+
+double CalcY(double x, int* bad);
+double CalcV(double x);
+double CalcAny(double x, int mode, int* bad);
+int InSet(double x, double a, double b, double h, int kind);
+void ShowTable(double a, double b, double h, int mode, int kind);
+void ShowGraph(double a, double b, double h, int mode, int kind);
+
+int main()
+{
+    int cmd, mode, kind, bad;
+    double x, a, b, h, val;
+
+    setlocale(LC_ALL, "ru_RU.UTF-8");
+
+    while (1)
+    {
+        puts("========== МЕНЮ ==========");
+        puts("1. Найти значение Y(x) в точке");
+        puts("2. Найти значение V(x) в точке");
+        puts("3. Таблица значений Y(x)");
+        puts("4. Таблица значений V(x)");
+        puts("5. График функции");
+        puts("6. Выход из программы");
+        puts("Ваш выбор");
+        if (scanf("%d", &cmd) != 1)
+        {
+            break;
+        }
+        if (cmd == 6)
+        {
+            break;
+        }
+
+        if (cmd < 1 || cmd > 5)
+        {
+            printf("Неверный выбор! Попробуйте снова.\n\n");
+            continue;
+        }
+
+        if (cmd == 1 || cmd == 2)
+        {
+            puts("Введите x");
+            scanf("%lf", &x);
+            val = CalcAny(x, cmd, &bad);
+            if (bad)
+            {
+                printf("Ошибка: x вне ОДЗ (sin(x) = 0)\n\n");
+            }
+            else if (cmd == 1)
+            {
+                printf("Y(%.4f) = %.10f\n\n", x, val);
+            }
+            else
+            {
+                printf("V(%.4f) = %.10f\n\n", x, val);
+            }
+            continue;
+        }
+
+        if (cmd == 5)
+        {
+            puts("Какую функцию строить? 1 - Y(x), 2 - V(x)");
+            scanf("%d", &mode);
+            if (mode != 1 && mode != 2)
+            {
+                printf("Неверный выбор функции!\n\n");
+                continue;
+            }
+        }
+        else
+        {
+            mode = cmd - 2;
+        }
+
+        puts("Введите левую границу (a)");
+        scanf("%lf", &a);
+        puts("Введите правую границу (b)");
+        scanf("%lf", &b);
+        puts("Введите шаг (h > 0)");
+        scanf("%lf", &h);
+        puts("Тип промежутка: 1 - (a,b)  2 - [a,b)  3 - (a,b]  4 - [a,b]");
+        scanf("%d", &kind);
+
+        if (h <= 0)
+        {
+            printf("Ошибка: шаг должен быть строго больше нуля!\n\n");
+            continue;
+        }
+
+        if (a >= b)
+        {
+            printf("Ошибка: левая граница должна быть меньше правой!\n\n");
+            continue;
+        }
+
+        if (kind < 1 || kind > 4)
+        {
+            printf("Ошибка: неверный тип промежутка!\n\n");
+            continue;
+        }
+
+        if (cmd == 5)
+        {
+            puts("\n--- ГРАФИК ФУНКЦИИ ---\n");
+            ShowGraph(a, b, h, mode, kind);
+        }
+        else
+        {
+            ShowTable(a, b, h, mode, kind);
+        }
+        puts("\n");
+    }
+
+    puts("\nПрограмма завершена.");
+    return 0;
+}
+
+double CalcY(double x, int* bad)
+{
+    double s, res;
+
+    *bad = 0;
+    s = sin(x);
+    if (fabs(s) < EPS)
+    {
+        *bad = 1;
+        return 0.0;
+    }
+    res = pow(x, 3.0) + x / s;
+    return res;
+}
+
+double CalcV(double x)
+{
+    if (x < 10.0)
+    {
+        return 0.5 * pow(x, 2.0) - sin(x);
+    }
+    else if (x <= 15.0)
+    {
+        return exp(x + 1.0);
+    }
+    else
+    {
+        return sin(pow(x, 2.0) + 1.0);
+    }
+}
+
+double CalcAny(double x, int mode, int* bad)
+{
+    if (mode == 1)
+    {
+        return CalcY(x, bad);
+    }
+    *bad = 0;
+    return CalcV(x);
+}
+
+int InSet(double x, double a, double b, double h, int kind)
+{
+    double tol;
+    int atLeft, atRight;
+
+    tol = h / 10000.0;
+    if (x < a - tol || x > b + tol)
+    {
+        return 0;
+    }
+    atLeft = fabs(x - a) < tol;
+    atRight = fabs(x - b) < tol;
+    if (atLeft && (kind == 1 || kind == 3))
+    {
+        return 0;
+    }
+    if (atRight && (kind == 1 || kind == 2))
+    {
+        return 0;
+    }
+    return 1;
+}
+
+void ShowTable(double a, double b, double h, int mode, int kind)
+{
+    int i, n, bad;
+    double x, val;
+
+    n = (int)round((b - a) / h) + 1;
+
+    puts("\n---------------------------------------");
+    if (mode == 1)
+    {
+        puts("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ Y(x)");
+        puts("---------------------------------------");
+        puts("      X       |         Y(X)         ");
+    }
+    else
+    {
+        puts("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ V(x)");
+        puts("---------------------------------------");
+        puts("      X       |         V(X)         ");
+    }
+    puts("---------------------------------------");
+
+    for (i = 0; i < n; i++)
+    {
+        x = a + i * h;
+        if (!InSet(x, a, b, h, kind))
+        {
+            continue;
+        }
+        val = CalcAny(x, mode, &bad);
+        if (bad)
+        {
+            printf(" %12.4f | точка вне ОДЗ (sin x = 0)\n", x);
+        }
+        else
+        {
+            printf(" %12.4f | %20.10f\n", x, val);
+        }
+    }
+    puts("---------------------------------------");
+}
+
+void ShowGraph(double a, double b, double h, int mode, int kind)
+{
+    int i, j, n, bad, pos, found, width;
+    double x, val, lo, hi, span;
+
+    n = (int)round((b - a) / h) + 1;
+    width = 40;
+    found = 0;
+    lo = 0.0;
+    hi = 0.0;
+
+    for (i = 0; i < n; i++)
+    {
+        x = a + i * h;
+        if (!InSet(x, a, b, h, kind))
+        {
+            continue;
+        }
+        val = CalcAny(x, mode, &bad);
+        if (bad)
+        {
+            continue;
+        }
+        if (!found)
+        {
+            lo = val;
+            hi = val;
+            found = 1;
+        }
+        else
+        {
+            if (val < lo)
+            {
+                lo = val;
+            }
+            if (val > hi)
+            {
+                hi = val;
+            }
+        }
+    }
+
+    if (!found)
+    {
+        printf("Невозможно построить график (нет корректных значений ОДЗ).\n");
+        return;
+    }
+
+    span = hi - lo;
+    if (span < EPS)
+    {
+        span = 1.0;
+    }
+
+    for (i = 0; i < n; i++)
+    {
+        x = a + i * h;
+        if (!InSet(x, a, b, h, kind))
+        {
+            continue;
+        }
+        printf("%8.3f | ", x);
+
+        val = CalcAny(x, mode, &bad);
+        if (bad)
+        {
+            printf("Вне ОДЗ\n");
+            continue;
+        }
+
+        pos = (int)((val - lo) / span * width);
+        if (pos < 0)
+        {
+            pos = 0;
+        }
+        if (pos >= width)
+        {
+            pos = width - 1;
+        }
+
+        for (j = 0; j < pos; j++)
+        {
+            printf(" ");
+        }
+        printf("*\n");
+    }
+}
