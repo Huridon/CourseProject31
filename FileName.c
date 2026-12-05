@@ -6,10 +6,10 @@
 #include <time.h>
 #define EPS 1e-9
 #define FIXED_COUNT 10
+#define GRAPH_WIDTH 40
 
 double CalcY(double x, int* bad);
-double CalcV(double x);
-double CalcAny(double x, int mode, int* bad);
+double CalcV(double x, int* bad);
 int InSet(double x, double a, double b, double h, int kind);
 void ClearInput();
 int ReadInt(int* num);
@@ -18,11 +18,10 @@ int ChooseFunc();
 double* ReadValues(int count);
 double* FillSteps(double xmin, double dx, int count);
 double* FillRandom(double xmin, double xmax, int count);
-void ShowHeader(int mode);
-void ShowRow(double x, int mode);
-void ShowValues(double* values, int count, int mode);
-void ShowTable(double a, double b, double h, int mode, int kind);
-void ShowGraph(double a, double b, double h, int mode, int kind);
+double* FillInterval(double a, double b, double h, int kind, int* count);
+double* CalcValues(double* xs, int count, double (*func)(double, int*), int* badFlags);
+int FindRange(double* values, int* badFlags, int count, double* lo, double* hi);
+int CalcPosition(double val, double lo, double hi, int width);
 double* GetArray(int* count);
 double* SelectNegative(double* values, int count, int* negCount);
 void ShellSort(double* array, int count);
@@ -30,10 +29,14 @@ void ShowArray(double* values, int count, const char* title);
 
 int main()
 {
-    int cmd, mode, kind, bad, count, negCount;
-    double x, a, b, h, val, xmin, xmax, dx;
+    int cmd, mode, kind, bad, count, negCount, validCount, i, j, pos;
+    double x, a, b, h, val, xmin, xmax, dx, lo, hi;
+    double* xs;
     double* values;
     double* negatives;
+    int* badFlags;
+    double (*func)(double, int*);
+    char name;
 
     setlocale(LC_ALL, "ru_RU.UTF-8");
     srand((unsigned int)time(NULL));
@@ -67,26 +70,6 @@ int main()
             continue;
         }
 
-        if (cmd == 1 || cmd == 2)
-        {
-            puts("Введите x");
-            scanf("%lf", &x);
-            val = CalcAny(x, cmd, &bad);
-            if (bad)
-            {
-                printf("Ошибка: x вне ОДЗ (sin(x) = 0)\n\n");
-            }
-            else if (cmd == 1)
-            {
-                printf("Y(%.4f) = %.10f\n\n", x, val);
-            }
-            else
-            {
-                printf("V(%.4f) = %.10f\n\n", x, val);
-            }
-            continue;
-        }
-
         if (cmd == 9)
         {
             values = GetArray(&count);
@@ -117,138 +100,245 @@ int main()
             continue;
         }
 
-        if (cmd >= 6)
+        if (cmd <= 2)
         {
-            mode = ChooseFunc();
-            if (mode == 0)
-            {
-                continue;
-            }
-
-            if (cmd == 6)
-            {
-                puts("Введите количество значений x");
-                if (!ReadInt(&count))
-                {
-                    continue;
-                }
-                if (count < 1)
-                {
-                    printf("Ошибка: количество значений должно быть больше нуля!\n\n");
-                    continue;
-                }
-                values = ReadValues(count);
-            }
-            else if (cmd == 7)
-            {
-                puts("Введите начальное значение (xmin)");
-                if (!ReadDouble(&xmin))
-                {
-                    continue;
-                }
-                puts("Введите шаг (dx > 0)");
-                if (!ReadDouble(&dx))
-                {
-                    continue;
-                }
-                if (dx <= 0)
-                {
-                    printf("Ошибка: шаг должен быть строго больше нуля!\n\n");
-                    continue;
-                }
-                count = FIXED_COUNT;
-                values = FillSteps(xmin, dx, count);
-            }
-            else
-            {
-                puts("Введите количество значений (N)");
-                if (!ReadInt(&count))
-                {
-                    continue;
-                }
-                puts("Введите левую границу (xmin)");
-                if (!ReadDouble(&xmin))
-                {
-                    continue;
-                }
-                puts("Введите правую границу (xmax)");
-                if (!ReadDouble(&xmax))
-                {
-                    continue;
-                }
-                if (count < 1)
-                {
-                    printf("Ошибка: количество значений должно быть больше нуля!\n\n");
-                    continue;
-                }
-                if (xmin >= xmax)
-                {
-                    printf("Ошибка: левая граница должна быть меньше правой!\n\n");
-                    continue;
-                }
-                values = FillRandom(xmin, xmax, count);
-            }
-
-            if (values == NULL)
-            {
-                printf("Ошибка: не удалось получить значения x!\n\n");
-                continue;
-            }
-            ShowValues(values, count, mode);
-            free(values);
-            puts("\n");
-            continue;
+            mode = cmd;
         }
-
-        if (cmd == 5)
-        {
-            mode = ChooseFunc();
-            if (mode == 0)
-            {
-                continue;
-            }
-        }
-        else
+        else if (cmd <= 4)
         {
             mode = cmd - 2;
         }
-
-        puts("Введите левую границу (a)");
-        scanf("%lf", &a);
-        puts("Введите правую границу (b)");
-        scanf("%lf", &b);
-        puts("Введите шаг (h > 0)");
-        scanf("%lf", &h);
-        puts("Тип промежутка: 1 - (a,b)  2 - [a,b)  3 - (a,b]  4 - [a,b]");
-        scanf("%d", &kind);
-
-        if (h <= 0)
+        else
         {
-            printf("Ошибка: шаг должен быть строго больше нуля!\n\n");
+            mode = ChooseFunc();
+            if (mode == 0)
+            {
+                continue;
+            }
+        }
+
+        if (mode == 1)
+        {
+            func = CalcY;
+            name = 'Y';
+        }
+        else
+        {
+            func = CalcV;
+            name = 'V';
+        }
+
+        if (cmd <= 2)
+        {
+            puts("Введите x");
+            if (!ReadDouble(&x))
+            {
+                continue;
+            }
+            val = func(x, &bad);
+            if (bad)
+            {
+                printf("Ошибка: x вне ОДЗ (sin(x) = 0)\n\n");
+            }
+            else
+            {
+                printf("%c(%.4f) = %.10f\n\n", name, x, val);
+            }
             continue;
         }
 
-        if (a >= b)
+        if (cmd == 6)
         {
-            printf("Ошибка: левая граница должна быть меньше правой!\n\n");
+            puts("Введите количество значений x");
+            if (!ReadInt(&count))
+            {
+                continue;
+            }
+            if (count < 1)
+            {
+                printf("Ошибка: количество значений должно быть больше нуля!\n\n");
+                continue;
+            }
+            xs = ReadValues(count);
+        }
+        else if (cmd == 7)
+        {
+            puts("Введите начальное значение (xmin)");
+            if (!ReadDouble(&xmin))
+            {
+                continue;
+            }
+            puts("Введите шаг (dx > 0)");
+            if (!ReadDouble(&dx))
+            {
+                continue;
+            }
+            if (dx <= 0)
+            {
+                printf("Ошибка: шаг должен быть строго больше нуля!\n\n");
+                continue;
+            }
+            count = FIXED_COUNT;
+            xs = FillSteps(xmin, dx, count);
+        }
+        else if (cmd == 8)
+        {
+            puts("Введите количество значений (N)");
+            if (!ReadInt(&count))
+            {
+                continue;
+            }
+            puts("Введите левую границу (xmin)");
+            if (!ReadDouble(&xmin))
+            {
+                continue;
+            }
+            puts("Введите правую границу (xmax)");
+            if (!ReadDouble(&xmax))
+            {
+                continue;
+            }
+            if (count < 1)
+            {
+                printf("Ошибка: количество значений должно быть больше нуля!\n\n");
+                continue;
+            }
+            if (xmin >= xmax)
+            {
+                printf("Ошибка: левая граница должна быть меньше правой!\n\n");
+                continue;
+            }
+            xs = FillRandom(xmin, xmax, count);
+        }
+        else
+        {
+            puts("Введите левую границу (a)");
+            if (!ReadDouble(&a))
+            {
+                continue;
+            }
+            puts("Введите правую границу (b)");
+            if (!ReadDouble(&b))
+            {
+                continue;
+            }
+            puts("Введите шаг (h > 0)");
+            if (!ReadDouble(&h))
+            {
+                continue;
+            }
+            puts("Тип промежутка: 1 - (a,b)  2 - [a,b)  3 - (a,b]  4 - [a,b]");
+            if (!ReadInt(&kind))
+            {
+                continue;
+            }
+
+            if (h <= 0)
+            {
+                printf("Ошибка: шаг должен быть строго больше нуля!\n\n");
+                continue;
+            }
+            if (a >= b)
+            {
+                printf("Ошибка: левая граница должна быть меньше правой!\n\n");
+                continue;
+            }
+            if (kind < 1 || kind > 4)
+            {
+                printf("Ошибка: неверный тип промежутка!\n\n");
+                continue;
+            }
+            xs = FillInterval(a, b, h, kind, &count);
+        }
+
+        if (xs == NULL)
+        {
+            printf("Ошибка: не удалось получить значения x!\n\n");
+            continue;
+        }
+        if (count == 0)
+        {
+            printf("Ошибка: в заданном промежутке нет ни одной точки!\n\n");
+            free(xs);
             continue;
         }
 
-        if (kind < 1 || kind > 4)
+        badFlags = (int*)malloc(count * sizeof(int));
+        values = NULL;
+        if (badFlags != NULL)
         {
-            printf("Ошибка: неверный тип промежутка!\n\n");
+            values = CalcValues(xs, count, func, badFlags);
+        }
+        if (values == NULL)
+        {
+            printf("Ошибка: не удалось выделить память!\n\n");
+            free(xs);
+            free(badFlags);
             continue;
         }
 
         if (cmd == 5)
         {
             puts("\n--- ГРАФИК ФУНКЦИИ ---\n");
-            ShowGraph(a, b, h, mode, kind);
+            validCount = FindRange(values, badFlags, count, &lo, &hi);
+            if (validCount == 0)
+            {
+                printf("Невозможно построить график (нет корректных значений ОДЗ).\n");
+            }
+            else
+            {
+                printf("Ось значений %c(x) направлена вправо: от %.4f до %.4f\n", name, lo, hi);
+                printf("%8s | %-*.4f%*.4f\n", "x", GRAPH_WIDTH / 2, lo, GRAPH_WIDTH - GRAPH_WIDTH / 2, hi);
+                printf("%8s | ", "");
+                for (j = 0; j < GRAPH_WIDTH; j++)
+                {
+                    printf("-");
+                }
+                printf("> %c(x)\n", name);
+
+                for (i = 0; i < count; i++)
+                {
+                    printf("%8.3f | ", xs[i]);
+                    if (badFlags[i])
+                    {
+                        printf("Вне ОДЗ\n");
+                    }
+                    else
+                    {
+                        pos = CalcPosition(values[i], lo, hi, GRAPH_WIDTH);
+                        for (j = 0; j < pos; j++)
+                        {
+                            printf(" ");
+                        }
+                        printf("*\n");
+                    }
+                }
+            }
         }
         else
         {
-            ShowTable(a, b, h, mode, kind);
+            puts("\n---------------------------------------");
+            printf("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ %c(x)\n", name);
+            puts("---------------------------------------");
+            printf("      X       |         %c(X)\n", name);
+            puts("---------------------------------------");
+            for (i = 0; i < count; i++)
+            {
+                if (badFlags[i])
+                {
+                    printf(" %12.4f | точка вне ОДЗ (sin x = 0)\n", xs[i]);
+                }
+                else
+                {
+                    printf(" %12.4f | %20.10f\n", xs[i], values[i]);
+                }
+            }
+            puts("---------------------------------------");
         }
+
+        free(xs);
+        free(values);
+        free(badFlags);
         puts("\n");
     }
 
@@ -271,8 +361,9 @@ double CalcY(double x, int* bad)
     return res;
 }
 
-double CalcV(double x)
+double CalcV(double x, int* bad)
 {
+    *bad = 0;
     if (x < 10.0)
     {
         return 0.5 * pow(x, 2.0) - sin(x);
@@ -285,16 +376,6 @@ double CalcV(double x)
     {
         return sin(pow(x, 2.0) + 1.0);
     }
-}
-
-double CalcAny(double x, int mode, int* bad)
-{
-    if (mode == 1)
-    {
-        return CalcY(x, bad);
-    }
-    *bad = 0;
-    return CalcV(x);
 }
 
 int InSet(double x, double a, double b, double h, int kind)
@@ -429,158 +510,104 @@ double* FillRandom(double xmin, double xmax, int count)
     return values;
 }
 
-void ShowHeader(int mode)
-{
-    puts("\n---------------------------------------");
-    if (mode == 1)
-    {
-        puts("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ Y(x)");
-        puts("---------------------------------------");
-        puts("      X       |         Y(X)         ");
-    }
-    else
-    {
-        puts("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ V(x)");
-        puts("---------------------------------------");
-        puts("      X       |         V(X)         ");
-    }
-    puts("---------------------------------------");
-}
-
-void ShowRow(double x, int mode)
-{
-    int bad;
-    double val;
-
-    val = CalcAny(x, mode, &bad);
-    if (bad)
-    {
-        printf(" %12.4f | точка вне ОДЗ (sin x = 0)\n", x);
-    }
-    else
-    {
-        printf(" %12.4f | %20.10f\n", x, val);
-    }
-}
-
-void ShowValues(double* values, int count, int mode)
-{
-    int i;
-
-    ShowHeader(mode);
-    for (i = 0; i < count; i++)
-    {
-        ShowRow(values[i], mode);
-    }
-    puts("---------------------------------------");
-}
-
-void ShowTable(double a, double b, double h, int mode, int kind)
+double* FillInterval(double a, double b, double h, int kind, int* count)
 {
     int i, n;
     double x;
+    double* values;
 
     n = (int)round((b - a) / h) + 1;
+    values = (double*)malloc(n * sizeof(double));
+    if (values == NULL)
+    {
+        return NULL;
+    }
 
-    ShowHeader(mode);
+    *count = 0;
     for (i = 0; i < n; i++)
     {
         x = a + i * h;
-        if (!InSet(x, a, b, h, kind))
+        if (InSet(x, a, b, h, kind))
         {
-            continue;
+            values[*count] = x;
+            (*count)++;
         }
-        ShowRow(x, mode);
     }
-    puts("---------------------------------------");
+    return values;
 }
 
-void ShowGraph(double a, double b, double h, int mode, int kind)
+double* CalcValues(double* xs, int count, double (*func)(double, int*), int* badFlags)
 {
-    int i, j, n, bad, pos, found, width;
-    double x, val, lo, hi, span;
+    int i;
+    double* values;
 
-    n = (int)round((b - a) / h) + 1;
-    width = 40;
-    found = 0;
-    lo = 0.0;
-    hi = 0.0;
-
-    for (i = 0; i < n; i++)
+    values = (double*)malloc(count * sizeof(double));
+    if (values == NULL)
     {
-        x = a + i * h;
-        if (!InSet(x, a, b, h, kind))
+        return NULL;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        values[i] = func(xs[i], &badFlags[i]);
+    }
+    return values;
+}
+
+int FindRange(double* values, int* badFlags, int count, double* lo, double* hi)
+{
+    int i, validCount;
+
+    *lo = 0.0;
+    *hi = 0.0;
+    validCount = 0;
+    for (i = 0; i < count; i++)
+    {
+        if (badFlags[i])
         {
             continue;
         }
-        val = CalcAny(x, mode, &bad);
-        if (bad)
+        if (validCount == 0)
         {
-            continue;
-        }
-        if (!found)
-        {
-            lo = val;
-            hi = val;
-            found = 1;
+            *lo = values[i];
+            *hi = values[i];
         }
         else
         {
-            if (val < lo)
+            if (values[i] < *lo)
             {
-                lo = val;
+                *lo = values[i];
             }
-            if (val > hi)
+            if (values[i] > *hi)
             {
-                hi = val;
+                *hi = values[i];
             }
         }
+        validCount++;
     }
+    return validCount;
+}
 
-    if (!found)
-    {
-        printf("Невозможно построить график (нет корректных значений ОДЗ).\n");
-        return;
-    }
+int CalcPosition(double val, double lo, double hi, int width)
+{
+    int pos;
+    double span;
 
     span = hi - lo;
     if (span < EPS)
     {
-        span = 1.0;
+        return 0;
     }
-
-    for (i = 0; i < n; i++)
+    pos = (int)((val - lo) / span * (width - 1) + 0.5);
+    if (pos < 0)
     {
-        x = a + i * h;
-        if (!InSet(x, a, b, h, kind))
-        {
-            continue;
-        }
-        printf("%8.3f | ", x);
-
-        val = CalcAny(x, mode, &bad);
-        if (bad)
-        {
-            printf("Вне ОДЗ\n");
-            continue;
-        }
-
-        pos = (int)((val - lo) / span * width);
-        if (pos < 0)
-        {
-            pos = 0;
-        }
-        if (pos >= width)
-        {
-            pos = width - 1;
-        }
-
-        for (j = 0; j < pos; j++)
-        {
-            printf(" ");
-        }
-        printf("*\n");
+        pos = 0;
     }
+    if (pos > width - 1)
+    {
+        pos = width - 1;
+    }
+    return pos;
 }
 
 double* GetArray(int* count)
