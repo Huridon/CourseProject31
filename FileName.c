@@ -22,15 +22,16 @@ double* FillInterval(double a, double b, double h, int kind, int* count);
 double* CalcValues(double* xs, int count, double (*func)(double, int*), int* badFlags);
 int FindRange(double* values, int* badFlags, int count, double* lo, double* hi);
 int CalcPosition(double val, double lo, double hi, int width);
+void PrintTable(const double* xs, const double* values, const int* badFlags, int count, char name);
+void PrintGraph(const double* xs, const double* values, const int* badFlags, int count, char name);
 double* GetArray(int* count);
 double* SelectNegative(double* values, int count, int* negCount);
 void ShellSort(double* array, int count);
-void ShowArray(double* values, int count, const char* title);
 
 int main()
 {
-    int cmd, mode, kind, bad, count, negCount, validCount, i, j, pos;
-    double x, a, b, h, val, xmin, xmax, dx, lo, hi;
+    int cmd, mode, kind, bad, count, negCount, i;
+    double x, a, b, h, val, xmin, xmax, dx;
     double* xs;
     double* values;
     double* negatives;
@@ -57,7 +58,9 @@ int main()
         puts("Ваш выбор");
         if (scanf("%d", &cmd) != 1)
         {
-            break;
+            ClearInput();
+            printf("Ошибка: некорректный ввод!\n\n");
+            continue;
         }
         if (cmd == 10)
         {
@@ -78,7 +81,16 @@ int main()
                 continue;
             }
 
-            ShowArray(values, count, "Исходный массив");
+            printf("Исходный массив (элементов: %d):\n", count);
+            for (i = 0; i < count; i++)
+            {
+                printf("%12.4f", values[i]);
+                if ((i + 1) % 5 == 0 || i == count - 1)
+                {
+                    printf("\n");
+                }
+            }
+
             negatives = SelectNegative(values, count, &negCount);
             if (negCount == 0)
             {
@@ -92,7 +104,15 @@ int main()
             {
                 ShellSort(negatives, negCount);
                 puts("");
-                ShowArray(negatives, negCount, "Отрицательные числа по возрастанию");
+                printf("Отрицательные числа по возрастанию (элементов: %d):\n", negCount);
+                for (i = 0; i < negCount; i++)
+                {
+                    printf("%12.4f", negatives[i]);
+                    if ((i + 1) % 5 == 0 || i == negCount - 1)
+                    {
+                        printf("\n");
+                    }
+                }
                 free(negatives);
             }
             free(values);
@@ -279,61 +299,11 @@ int main()
 
         if (cmd == 5)
         {
-            puts("\n--- ГРАФИК ФУНКЦИИ ---\n");
-            validCount = FindRange(values, badFlags, count, &lo, &hi);
-            if (validCount == 0)
-            {
-                printf("Невозможно построить график (нет корректных значений ОДЗ).\n");
-            }
-            else
-            {
-                printf("Ось значений %c(x) направлена вправо: от %.4f до %.4f\n", name, lo, hi);
-                printf("%8s | %-*.4f%*.4f\n", "x", GRAPH_WIDTH / 2, lo, GRAPH_WIDTH - GRAPH_WIDTH / 2, hi);
-                printf("%8s | ", "");
-                for (j = 0; j < GRAPH_WIDTH; j++)
-                {
-                    printf("-");
-                }
-                printf("> %c(x)\n", name);
-
-                for (i = 0; i < count; i++)
-                {
-                    printf("%8.3f | ", xs[i]);
-                    if (badFlags[i])
-                    {
-                        printf("Вне ОДЗ\n");
-                    }
-                    else
-                    {
-                        pos = CalcPosition(values[i], lo, hi, GRAPH_WIDTH);
-                        for (j = 0; j < pos; j++)
-                        {
-                            printf(" ");
-                        }
-                        printf("*\n");
-                    }
-                }
-            }
+            PrintGraph(xs, values, badFlags, count, name);
         }
         else
         {
-            puts("\n---------------------------------------");
-            printf("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ %c(x)\n", name);
-            puts("---------------------------------------");
-            printf("      X       |         %c(X)\n", name);
-            puts("---------------------------------------");
-            for (i = 0; i < count; i++)
-            {
-                if (badFlags[i])
-                {
-                    printf(" %12.4f | точка вне ОДЗ (sin x = 0)\n", xs[i]);
-                }
-                else
-                {
-                    printf(" %12.4f | %20.10f\n", xs[i], values[i]);
-                }
-            }
-            puts("---------------------------------------");
+            PrintTable(xs, values, badFlags, count, name);
         }
 
         free(xs);
@@ -610,6 +580,70 @@ int CalcPosition(double val, double lo, double hi, int width)
     return pos;
 }
 
+void PrintTable(const double* xs, const double* values, const int* badFlags, int count, char name)
+{
+    int i;
+
+    puts("\n---------------------------------------");
+    printf("    ТАБЛИЦА ЗНАЧЕНИЙ ФУНКЦИИ %c(x)\n", name);
+    puts("---------------------------------------");
+    printf("      X       |         %c(X)\n", name);
+    puts("---------------------------------------");
+    for (i = 0; i < count; i++)
+    {
+        if (badFlags[i])
+        {
+            printf(" %12.4f | точка вне ОДЗ (sin x = 0)\n", xs[i]);
+        }
+        else
+        {
+            printf(" %12.4f | %20.10f\n", xs[i], values[i]);
+        }
+    }
+    puts("---------------------------------------");
+}
+
+void PrintGraph(const double* xs, const double* values, const int* badFlags, int count, char name)
+{
+    int i, j, pos, validCount;
+    double lo, hi;
+
+    puts("\n--- ГРАФИК ФУНКЦИИ ---\n");
+    validCount = FindRange(values, badFlags, count, &lo, &hi);
+    if (validCount == 0)
+    {
+        printf("Невозможно построить график (нет корректных значений ОДЗ).\n");
+        return;
+    }
+
+    printf("Ось значений %c(x) направлена вправо: от %.4f до %.4f\n", name, lo, hi);
+    printf("%8s | %-*.4f%*.4f\n", "x", GRAPH_WIDTH / 2, lo, GRAPH_WIDTH - GRAPH_WIDTH / 2, hi);
+    printf("%8s | ", "");
+    for (j = 0; j < GRAPH_WIDTH; j++)
+    {
+        printf("-");
+    }
+    printf("> %c(x)\n", name);
+
+    for (i = 0; i < count; i++)
+    {
+        printf("%8.3f | ", xs[i]);
+        if (badFlags[i])
+        {
+            printf("Вне ОДЗ\n");
+        }
+        else
+        {
+            pos = CalcPosition(values[i], lo, hi, GRAPH_WIDTH);
+            for (j = 0; j < pos; j++)
+            {
+                printf(" ");
+            }
+            printf("*\n");
+        }
+    }
+}
+
 double* GetArray(int* count)
 {
     int source;
@@ -725,20 +759,5 @@ void ShellSort(double* array, int count)
             array[j] = temp;
         }
         gap /= 2;
-    }
-}
-
-void ShowArray(double* values, int count, const char* title)
-{
-    int i;
-
-    printf("%s (элементов: %d):\n", title, count);
-    for (i = 0; i < count; i++)
-    {
-        printf("%12.4f", values[i]);
-        if ((i + 1) % 5 == 0 || i == count - 1)
-        {
-            printf("\n");
-        }
     }
 }
